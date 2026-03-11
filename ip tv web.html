@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>M3U8 Oynatıcı</title>
+<style>
+body{font-family:Arial;background:#f0f0f0;padding:20px;margin:0;}
+h1{text-align:center;}
+input, button, textarea{padding:10px;margin:5px 0;font-size:16px;width:100%;}
+video{width:100%;max-width:800px;height:450px;background:black;margin-top:20px;}
+#categories{margin-top:20px;}
+.category{margin-bottom:15px;}
+.category h3{margin:5px 0;}
+button.channel-btn{margin:2px;padding:5px 10px;font-size:14px;}
+</style>
+</head>
+<body>
+
+<h1>M3U8 Oynatıcı</h1>
+
+<h3>Xtream Bilgileri ile</h3>
+<input id="server" type="text" placeholder="Server URL (http://server:port)">
+<input id="username" type="text" placeholder="Username">
+<input id="password" type="text" placeholder="Password">
+<button onclick="fetchXtream()">Playlisti Getir (Xtream)</button>
+
+<h3>Veya Kendi M3U8 URL / Dosyanızı Girin</h3>
+<textarea id="customM3U8" placeholder="M3U8 URL veya direkt içeriği" rows="4"></textarea>
+<button onclick="useCustom()">Oynat / Listele</button>
+
+<div id="categories"></div>
+
+<video id="player" controls></video>
+
+<script>
+// M3U8 parser
+function parseM3U8(data){
+    const lines = data.split("\n").filter(l=>l.trim()!=="");
+    let channels=[];
+    let currentCategory="Genel";
+
+    lines.forEach(line=>{
+        if(line.startsWith("#EXTINF")){
+            const catMatch = line.match(/group-title="(.*?)"/i);
+            if(catMatch) currentCategory = catMatch[1];
+            const nameMatch = line.match(/,(.*)/);
+            const name = nameMatch? nameMatch[1]:"Bilinmeyen";
+            channels.push({name:name,url:"",category:currentCategory});
+        } else if(!line.startsWith("#")){
+            if(channels.length>0){
+                channels[channels.length-1].url = line;
+            }
+        }
+    });
+    return channels;
+}
+
+function groupByCategory(channels){
+    const grouped={};
+    channels.forEach(c=>{
+        if(!grouped[c.category]) grouped[c.category]=[];
+        grouped[c.category].push(c);
+    });
+    return grouped;
+}
+
+function renderCategories(grouped){
+    const container=document.getElementById("categories");
+    container.innerHTML="";
+    for(const category in grouped){
+        const div=document.createElement("div");
+        div.className="category";
+        const title=document.createElement("h3");
+        title.innerText=category;
+        div.appendChild(title);
+        grouped[category].forEach(ch=>{
+            const btn=document.createElement("button");
+            btn.innerText=ch.name;
+            btn.className="channel-btn";
+            btn.onclick=()=>playChannel(ch.url);
+            div.appendChild(btn);
+        });
+        container.appendChild(div);
+    }
+}
+
+function playChannel(url){
+    const player=document.getElementById("player");
+    player.src=url;
+    player.play();
+}
+
+// Xtream fetch
+function fetchXtream(){
+    const server=document.getElementById("server").value;
+    const username=document.getElementById("username").value;
+    const password=document.getElementById("password").value;
+    if(!server||!username||!password){alert("Lütfen tüm bilgileri girin"); return;}
+    const url=`${server}/get.php?username=${username}&password=${password}&type=m3u&output=m3u8`;
+    fetch(url)
+    .then(res=>res.text())
+    .then(data=>{
+        const channels=parseM3U8(data);
+        const grouped=groupByCategory(channels);
+        renderCategories(grouped);
+    })
+    .catch(err=>{console.error(err); alert("Playlist alınamadı")});
+}
+
+// Kendi M3U8
+function useCustom(){
+    const input=document.getElementById("customM3U8").value.trim();
+    if(!input){alert("Lütfen URL veya M3U8 içeriği girin"); return;}
+
+    // Eğer direkt URL ise fetch
+    if(input.startsWith("http")){
+        fetch(input)
+        .then(res=>res.text())
+        .then(data=>{
+            const channels=parseM3U8(data);
+            const grouped=groupByCategory(channels);
+            renderCategories(grouped);
+        })
+        .catch(err=>{console.error(err); alert("Playlist alınamadı")});
+    } else {
+        // direkt içerik girilmiş
+        const channels=parseM3U8(input);
+        const grouped=groupByCategory(channels);
+        renderCategories(grouped);
+    }
+}
+</script>
+</body>
+</html>
